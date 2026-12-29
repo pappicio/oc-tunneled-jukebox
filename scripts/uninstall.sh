@@ -1,5 +1,5 @@
 #!/bin/sh
-# Removes only what this plugin wrote: the menu entry. Songs and settings stay.
+# Removes only what this plugin wrote: the menu entry and the page on the touchscreen. Songs and settings stay.
 set -u
 PLUGIN_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
 # shellcheck source=/dev/null

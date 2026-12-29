@@ -7,7 +7,8 @@ A song is streamed in chunks of about 1 s. Before each one it is checked that no
 that the printer has not changed mode.
 
 usage: jukebox.py [--port N] [--dir PLUGIN_DIR]     the service (page on port 8794)
-       jukebox.py --import                          copies songs and settings of the oc-jukebox of the printer, if there are none"""
+       jukebox.py --import                          copies songs and settings of the oc-jukebox of the printer, if there are none
+       jukebox.py --uninstall                       takes the page off the touchscreen"""
 import json
 import os
 import re
@@ -23,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from music import MAX_SONG, Bass, Rig, Song, frequency  # noqa: E402
 from printer import MoonError, OPENER, Printer, moon  # noqa: E402
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT = int(os.environ.get("OC_JUKEBOX_PORT") or 8794)
 DATA = os.environ.get("OC_JUKEBOX_DATA") or os.path.expanduser("~/printer_data/oc_jukebox_data")
@@ -107,6 +108,7 @@ class Songs:
     ID = re.compile(r"u-[a-z0-9_-]{1,68}")
 
     def __init__(self, root):
+        self.edited = lambda: None              # the touchscreen: the songs have changed
         self.folder, self.lock = os.path.join(DATA, "songs"), threading.RLock()
         os.makedirs(self.folder, exist_ok=True)
         self.seed(os.path.join(root, "songs"))
@@ -151,6 +153,7 @@ class Songs:
                 ident = "u-" + slug + ("_%d" % i if i > 1 else "")
                 if not os.path.exists(self.path(ident)):
                     write(self.path(ident), text + "\n")
+                    self.edited()
                     return ident
         raise Wrong("too many songs with this name")
 
@@ -179,12 +182,14 @@ class Songs:
             raise Wrong("song too long", 413)
         Song(text)
         write(self.path(ident), text)
+        self.edited()
 
     def delete(self, ident):
         try:
             os.unlink(self.path(ident))
         except FileNotFoundError:
             raise Wrong("song not found", 404) from None
+        self.edited()
         log("deleted " + ident)
 
 
@@ -476,7 +481,7 @@ class App:
     def __init__(self, root=ROOT):
         os.makedirs(DATA, exist_ok=True)
         self.root, self.printer, self.settings, self.songs = root, Printer(), Settings(), Songs(root)
-        self.player = Player(self)
+        self.player, self.screen = Player(self), None
 
     def moonraker(self):
         return self.printer.moonraker()
@@ -545,6 +550,8 @@ class Page(BaseHTTPRequestHandler):
                     return self.out(200, f.read(), "text/html; charset=utf-8")
             if path == "/api/state":
                 return self.out(200, player.shown())
+            if path == "/api/screen":
+                return self.out(200, app.screen.for_web(app.screen.fresh()))
             if path == "/api/songs":
                 rows = ((i, songs.text(i)) for i in songs.ids())
                 return self.out(200, dict(done, songs=[{"id": i, "rtttl": t} for i, t in rows if t is not None]))
@@ -558,6 +565,11 @@ class Page(BaseHTTPRequestHandler):
                     text = "\n".join(re.sub(r"[\r\n]", " ", t) for t in map(songs.text, songs.ids()) if t)
                 return self.out(200, (text + "\n").encode(), "text/plain; charset=utf-8",
                                 [("Content-Disposition", 'attachment; filename="%s.rtttl"' % name)])
+        elif path == "/api/screen":
+            asked = json.loads(body)
+            if not isinstance(asked, dict):
+                raise Wrong("bad json")
+            return self.out(200, app.screen.for_web(app.screen.set(asked)))
         elif path == "/api/import":
             added, errors = songs.load(body)
             return self.out(200, {"ok": bool(added), "added": added, "errors": errors})
@@ -576,13 +588,17 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(port, root):
+    from screen import Screen
     app = App(root)
+    app.screen = Screen(app, VERSION, os.path.join(DATA, "screen.json"), STOP, log)
+    app.songs.edited = app.screen.edited
     Page.app = app
     server = Server(("0.0.0.0", port), Page)
     for s in (signal.SIGTERM, signal.SIGINT):
         signal.signal(s, lambda *_: STOP.set())
     app.player.restore()                    # a service that was killed while playing
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    app.screen.start()
     log("OC Tunneled Jukebox %s on port %d, %s mode, moonraker %s" % (VERSION, port, app.printer.look(), app.moonraker() or "not found yet"))
     STOP.wait()
     app.player.stop(8)
@@ -624,6 +640,17 @@ def main(args):
     port, root = PORT, ROOT
     if args == ["--import"]:
         return copy_from_printer()
+    if args == ["--uninstall"]:
+        from happyscreen import ask
+        from printer import PORT as API
+        ip = Printer().ip()
+        try:
+            if ip:
+                print("Printer: " + (str(ask(ip, API, "cmd/oc-happyscreen", b'{"remove": "oc-jukebox"}').get("stdout") or "").strip()
+                                     or "no page on the touchscreen"))
+        except (OSError, ValueError, AttributeError) as e:
+            print("WARNING: page on the touchscreen not removed: %s" % e)
+        return 0
     while len(args) > 1 and args[0] in ("--port", "--dir"):
         if args[0] == "--port":
             port = int(args[1])
