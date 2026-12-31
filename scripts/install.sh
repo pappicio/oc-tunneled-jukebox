@@ -13,7 +13,7 @@ COPIED="$("$PYTHON" "$PLUGIN_DIR/app/jukebox.py" --import || true)"
 [ -z "$COPIED" ] || say "$COPIED"
 sh "$PLUGIN_DIR/scripts/oc-side.sh" only oc-jukebox "OpenCreator Jukebox" 8794 "${1:-}"
 
-say "[1/2] The printer and the SBC: mDNS, API Server, Mode Monitor"
+say "[1/2] The printer and the SBC: API Server, Mode Monitor"
 sh "$PLUGIN_DIR/scripts/oc-peer.sh" sbc "${1:-}" || true
 say "[2/2] Menu of Mainsail"
 menu add
