@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from music import MAX_SONG, Bass, Rig, Song, frequency  # noqa: E402
 from printer import MoonError, OPENER, Printer, moon  # noqa: E402
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PORT = int(os.environ.get("OC_JUKEBOX_PORT") or 8794)
 DATA = os.environ.get("OC_JUKEBOX_DATA") or os.path.expanduser("~/printer_data/oc_jukebox_data")

@@ -11,6 +11,8 @@ import time
 import urllib.error
 import urllib.request
 
+import oc_net
+
 PORT = int(os.environ.get("OC_PRINTER_API_PORT") or 8765)
 MOON_PORT = int(os.environ.get("OC_PRINTER_MOONRAKER_PORT") or 7125)
 HERE = os.environ.get("OC_MOONRAKER_URL") or "http://127.0.0.1:7125"
@@ -26,6 +28,9 @@ def resolve(host):
         return str(ipaddress.IPv4Address(host))
     except ValueError:
         pass
+    ip = oc_net.known(host)
+    if ip:
+        return ip
     for command in (["avahi-resolve-host-name", "-4", host], ["resolvectl", "query", "-4", "--legend=no", host]):
         if not shutil.which(command[0]):
             continue
@@ -53,7 +58,7 @@ class Printer:
                 saved = str(json.load(f).get("creator_ip") or "").strip()      # of the Mode Monitor
         except (OSError, ValueError, AttributeError):
             saved = ""
-        for host in dict.fromkeys(h for h in (saved, NAME) if re.fullmatch(r"[A-Za-z0-9.-]+", h)):
+        for host in dict.fromkeys(h for h in (oc_net.linked() or "", saved, NAME) if re.fullmatch(r"[A-Za-z0-9.-]+", h)):
             ip = resolve(host)
             if ip:
                 return ip

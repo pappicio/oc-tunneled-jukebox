@@ -1,7 +1,7 @@
 {
   "id": "oc-tunneled-jukebox",
   "name": "OC Tunneled Jukebox",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "OpenCreator Jukebox for the SBC: plays Christmas songs with the X/Y motors and the bass with the bed, in tunneled and in SoC mode. Web page (port 8794) to choose, repeat, import and export melodies in RTTTL format. In Python, nothing runs on the printer.",
   "author": "pappicio",
   "homepage": "https://github.com/pappicio/oc-tunneled-jukebox",
